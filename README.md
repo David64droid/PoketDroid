@@ -49,3 +49,8 @@ afectado. No sé si el hardware real hace algo distinto; es una compatibilidad e
 Otros juegos que programen sus propios timers pueden necesitar **Timers: fieles**.
 
 `IOP_DATA` bit 4 se reporta como 0 (sin acoplar): DOOM lo usa para rotar la pantalla.
+
+## Cómo lanzar un juego desde el GUI del BIOS
+
+Probado en el emulador con `doom.mcd`: en la pantalla de fecha/hora pulsa **Abajo**, luego **FIRE**,
+**Derecha** (o Izquierda) y **FIRE**. Antes de eso, el BIOS pide una vez pulsar FIRE varias veces tras "Hello".

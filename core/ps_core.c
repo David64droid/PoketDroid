@@ -172,7 +172,7 @@ static uint32_t io_read32(PS* ps, uint32_t addr) {
 	uint32_t off = addr & 0xFFFFFF;
 	switch (addr >> 24) {
 	case 0x06:
-		if (off == 0x00) return ps->fCtrl;
+		if (off == 0x00) return ps->fCtrl | 1; /* el BIOS espera bit0=1 tras escribir 2 (MAME hace igual) */
 		if (off == 0x04) return ps->fStat;
 		if (off == 0x08) return ps->fBankFlg;
 		if (off == 0x0C) return ps->fWait1;
