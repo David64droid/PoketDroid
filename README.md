@@ -1,0 +1,39 @@
+# PoketDroid — emulador de PocketStation para Android
+
+Núcleo propio en C (`core/`) que usa el **núcleo ARM7TDMI de mGBA** (MPL 2.0, `core/mgba-arm/`,
+commit `d1ffd58`, sin modificar) y una app Android mínima (`android/`).
+El BIOS **no** se incluye: usa tu `pocketstation.bin` (16 384 bytes).
+
+## Estado
+
+| Parte | Estado |
+|---|---|
+| CPU ARM/Thumb, bus de memoria, RAM/BIOS/Flash, banking de flash virtual | Probado en PC (`core/test/test_core.c`, con ASan/UBSan) |
+| Interrupciones IRQ/FIQ, timers, CLK_STOP, LCD 32x32, botones, RTC, DAC | Implementado; IRQ de Timer0 y reposo/despertar probados |
+| Escritura de flash (desbloqueo AA/55/A0) y tarjeta nueva a partir de un ejecutable "SC" | Implementado, **sin probar con el BIOS real** |
+| App Android (JNI, pantalla, cruceta, FIRE, audio) | **Sin compilar ni probar**: aquí no hay Android SDK |
+| Puerto COM (PSX) e infrarrojos | No emulados (devuelven 0) |
+
+Todo lo que la documentación marca como desconocido está comentado como `[GUESS]` en `core/ps_core.c`
+(polaridad del bit 4 de CLK_MODE, modos de filas del LCD, timers, estados de espera del BIOS…).
+El BIOS real es el que dirá cuáles hay que corregir.
+
+## Compilar el APK sin PC (GitHub Actions)
+
+1. Sube esta carpeta a un repositorio nuevo de GitHub.
+2. Pestaña **Actions** → "Compilar APK" (se ejecuta sola con cada push).
+3. Cuando termine, descarga el artefacto **PoketDroid-debug** (un zip con el `.apk`) e instálalo.
+
+El flujo primero ejecuta la prueba del núcleo y después compila. Si falla, el log dirá dónde.
+En PC también sirve abrir `android/` con Android Studio.
+
+## Uso
+
+1. **BIOS** → elige `pocketstation.bin`.
+2. **Juego** → elige una tarjeta (`.mcr`/`.bin` de 128 KB, `.gme`, `.vmp`) o un ejecutable PocketStation `.bin` ("SC").
+3. Cruceta + FIRE táctiles. La tarjeta y la RAM se guardan al salir de la app.
+
+## Licencias
+
+`core/mgba-arm/` es de mGBA (Jeffrey Pfau y colaboradores), MPL 2.0 (`LICENSE-MPL-2.0`). Se conservan sus
+avisos y no se modificó ningún archivo. El mapa de hardware sale de psx-spx (nocash).
