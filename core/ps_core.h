@@ -43,6 +43,8 @@ int ps_load_card(PS* ps, const uint8_t* data, size_t len);
 
 void ps_reset(PS* ps);
 void ps_set_buttons(PS* ps, uint8_t mask);
+/* Compatibilidad con DOOM: Timer0 ~240x más rápido mientras corre código de la tarjeta. */
+void ps_set_fast_timers(PS* ps, int on);
 
 /* Ejecuta ~1/60 s de tiempo emulado. */
 void ps_run_frame(PS* ps);
@@ -61,6 +63,8 @@ uint32_t ps_debug_read32(PS* ps, uint32_t addr);
 uint32_t ps_debug_pc(const PS* ps);
 uint32_t ps_debug_reg(const PS* ps, int n);
 void ps_debug_step(PS* ps); /* ejecuta una instrucción */
+void ps_debug_jump(PS* ps, uint32_t addr);
+void ps_debug_write32(PS* ps, uint32_t addr, uint32_t v);
 
 #ifdef __cplusplus
 }

@@ -7,6 +7,7 @@ object Native {
     @JvmStatic external fun create()
     @JvmStatic external fun loadBios(data: ByteArray): Int
     @JvmStatic external fun loadCard(data: ByteArray): Int
+    @JvmStatic external fun setFastTimers(on: Int)
     @JvmStatic external fun reset()
     @JvmStatic external fun setButtons(mask: Int)
     @JvmStatic external fun runFrame(pixels: IntArray, audio: ShortArray)

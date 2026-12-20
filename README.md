@@ -11,6 +11,7 @@ El BIOS **no** se incluye: usa tu `pocketstation.bin` (16 384 bytes).
 | CPU ARM/Thumb, bus de memoria, RAM/BIOS/Flash, banking de flash virtual | Probado en PC (`core/test/test_core.c`, con ASan/UBSan) |
 | Arranque del BIOS real (C110) | Probado en PC: muestra "Hello", responde a los botones y llega al GUI de fecha/hora |
 | Interrupciones IRQ/FIQ, timers, CLK_STOP, LCD 32x32, botones, RTC, DAC | Implementado; IRQ de Timer0 y reposo/despertar probados |
+| DOOM (`doom.mcd`) | Probado en PC: arranca, muestra el título y se juega, con el botón **Timers: rápidos** (ver abajo) |
 | Escritura de flash (desbloqueo AA/55/A0) y tarjeta nueva a partir de un ejecutable "SC" | Implementado, **sin probar con el BIOS real** |
 | App Android (JNI, pantalla, cruceta, FIRE, audio) | **Sin compilar ni probar**: aquí no hay Android SDK |
 | Puerto COM (PSX) e infrarrojos | No emulados (devuelven 0) |
@@ -38,3 +39,13 @@ En PC también sirve abrir `android/` con Android Studio.
 
 `core/mgba-arm/` es de mGBA (Jeffrey Pfau y colaboradores), MPL 2.0 (`LICENSE-MPL-2.0`). Se conservan sus
 avisos y no se modificó ningún archivo. El mapa de hardware sale de psx-spx (nocash).
+
+## Timers rápidos (compatibilidad con DOOM)
+
+Con el modelo de la documentación (T0 = reloj de CPU ÷512, que es lo que usa el BIOS a 30 Hz), DOOM
+tardaría ~8 s por frame: programa Timer0 con 62500 y hereda el divisor del BIOS. El botón
+**Timers: rápidos** divide por 2 en lugar de 512, **solo mientras corre código de la tarjeta**; el BIOS no se ve
+afectado. No sé si el hardware real hace algo distinto; es una compatibilidad empírica, activada por defecto.
+Otros juegos que programen sus propios timers pueden necesitar **Timers: fieles**.
+
+`IOP_DATA` bit 4 se reporta como 0 (sin acoplar): DOOM lo usa para rotar la pantalla.

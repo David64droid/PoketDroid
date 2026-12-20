@@ -25,13 +25,23 @@ class MainActivity : Activity() {
         view = EmuView(this)
 
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(8, 8, 8, 8) }
-        fun btn(text: String, onClick: () -> Unit) = Button(this).apply {
+        fun btn(text: String, onClick: () -> Unit): Button = Button(this).apply {
             this.text = text; setOnClickListener { onClick() }
             bar.addView(this, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         btn("BIOS") { pick(reqBios) }
         btn("Juego") { pick(reqCard) }
         btn("Reset") { synchronized(Native.lock) { if (ready) Native.reset() } }
+        val prefs = getSharedPreferences("cfg", MODE_PRIVATE)
+        var fast = prefs.getBoolean("fast", true)
+        lateinit var fastBtn: Button
+        fun label() = if (fast) "Timers: rápidos" else "Timers: fieles"
+        fastBtn = btn(label()) {
+            fast = !fast
+            prefs.edit().putBoolean("fast", fast).apply()
+            synchronized(Native.lock) { Native.setFastTimers(if (fast) 1 else 0) }
+            fastBtn.text = label()
+        }
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(bar, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -39,6 +49,7 @@ class MainActivity : Activity() {
         setContentView(root)
 
         Native.create()
+        Native.setFastTimers(if (prefs.getBoolean("fast", true)) 1 else 0)
         file("ram.bin").takeIf { it.exists() }?.readBytes()?.let { Native.setRam(it) }
         file("bios.bin").takeIf { it.exists() }?.let { loadBios(it.readBytes()) }
         file("card.mcr").takeIf { it.exists() }?.let { loadCard(it.readBytes()) }

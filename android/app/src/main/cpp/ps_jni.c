@@ -27,6 +27,7 @@ JNIEXPORT jint JNICALL FN(loadCard)(JNIEnv* env, jclass c, jbyteArray a) {
 	return r;
 }
 
+JNIEXPORT void JNICALL FN(setFastTimers)(JNIEnv* env, jclass c, jint on) { ps_set_fast_timers(g_ps, on); }
 JNIEXPORT void JNICALL FN(reset)(JNIEnv* env, jclass c) { ps_reset(g_ps); }
 JNIEXPORT void JNICALL FN(setButtons)(JNIEnv* env, jclass c, jint m) { ps_set_buttons(g_ps, (uint8_t) m); }
 

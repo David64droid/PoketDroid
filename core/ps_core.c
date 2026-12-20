@@ -42,6 +42,8 @@ struct PS {
 
 	int romAtZero;
 	int biosLoaded;
+	int fastTimers; /* compat DOOM, ver advance_peripherals */
+	int inGame; /* el PC está en código de juego (02xxxxxxh) */
 
 	/* Controladores de flash */
 	uint32_t fCtrl, fStat, fWait1, fWait2;
@@ -230,7 +232,10 @@ static uint32_t io_read32(PS* ps, uint32_t addr) {
 		}
 		if (off == 0x800000) return ps->iopCtrl;
 		if (off == 0x800004) return ps->iopStop;
-		if (off == 0x80000C) return 0x10; /* bit4 siempre 1 */
+		/* IOP_DATA.4: estado de acople (docked). nocash lo midió "siempre 1" con el
+		 * cable XBOO conectado; DOOM lo usa para rotar la pantalla y saltarse el
+		 * SWI 04h (que reajusta Timer0 a ~30 Hz), así que en modo portátil es 0. */
+		if (off == 0x80000C) return 0;
 		if (off == 0x800010) return ps->dacCtrl;
 		if (off == 0x800020) return ps->battCtrl;
 		return 0;
@@ -238,8 +243,15 @@ static uint32_t io_read32(PS* ps, uint32_t addr) {
 	return 0;
 }
 
+#ifdef PS_TRACE
+#include <stdio.h>
+int ps_trace_on;
+#endif
 static void io_write32(PS* ps, uint32_t addr, uint32_t v) {
 	uint32_t off = addr & 0xFFFFFF;
+#ifdef PS_TRACE
+	if (ps_trace_on) printf("  W %08x <- %08x  (pc=%08x)\n", addr, v, ps->cpu.gprs[ARM_PC]);
+#endif
 	switch (addr >> 24) {
 	case 0x06:
 		if (off == 0x00) {
@@ -546,7 +558,12 @@ static void advance_peripherals(PS* ps, int32_t elapsed) {
 	uint32_t hz = clock_hz(ps->clkMode);
 
 	/* Timers: contadores de 16 bits que decrementan; fuente = reloj del sistema / divisor. */
-	static const uint32_t divs[4] = {2, 32, 512, 2};
+	uint32_t divs[4] = {2, 32, 512, 2};
+	/* [COMPAT] Los juegos de tarjeta heredan el divisor del BIOS (÷512) pero DOOM
+	 * programa Timer0 con 62500 esperando ~32 Hz (÷2). Con el modelo documentado
+	 * tardaría ~8 s por frame. En modo "timers rápidos", mientras el PC está en el
+	 * código del juego (02xxxxxxh), el divisor 2 pasa a ÷2. El BIOS no se ve afectado. */
+	if (ps->fastTimers && ps->inGame) divs[2] = 2;
 	static const uint32_t bits[3] = {INT_T0, INT_T1, INT_T2};
 	for (int t = 0; t < 3; ++t) {
 		if (!(ps->tMode[t] & 4)) continue;
@@ -581,6 +598,7 @@ static void advance_peripherals(PS* ps, int32_t elapsed) {
 static void ih_process_events(struct ARMCore* cpu) {
 	PS* ps = (PS*) cpu->master;
 	for (;;) {
+		if (!cpu->halted) ps->inGame = (cpu->gprs[ARM_PC] >> 24) == 2;
 		int32_t elapsed = cpu->cycles - ps->lastCycles;
 		ps->lastCycles = cpu->cycles;
 		if (elapsed > 0) advance_peripherals(ps, elapsed);
@@ -756,6 +774,7 @@ void ps_reset(PS* ps) {
 	ps->dacCtrl = 0; ps->soundOn = 0; ps->dacLevel = 0;
 	ps->iopCtrl = ps->iopStop = ps->battCtrl = 0;
 	ps->nevents = 0;
+	ps->inGame = 0;
 	ps->lastCycles = 0;
 	ps->frameStart = ps->frameTarget = 0;
 
@@ -849,3 +868,21 @@ uint32_t ps_debug_reg(const PS* ps, int n) { return ps->cpu.gprs[n & 15]; }
 void ps_debug_step(PS* ps) {
 	ARMRun(&ps->cpu);
 }
+
+/* Depuración: salta a 'addr' en modo ARM/usuario con interrupciones activas. */
+void ps_debug_jump(PS* ps, uint32_t addr) {
+	struct ARMCore* cpu = &ps->cpu;
+	ARMSetPrivilegeMode(cpu, MODE_USER);
+	cpu->cpsr.priv = MODE_USER;
+	cpu->cpsr.i = 0;
+	cpu->cpsr.f = 0;
+	_ARMSetMode(cpu, MODE_ARM);
+	cpu->gprs[ARM_PC] = addr;
+	ARMWritePC(cpu);
+}
+void ps_debug_write32(PS* ps, uint32_t addr, uint32_t v) {
+	int w = 0;
+	mem_write(ps, addr, 4, v, &w);
+}
+
+void ps_set_fast_timers(PS* ps, int on) { ps->fastTimers = on != 0; }
