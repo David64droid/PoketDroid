@@ -65,3 +65,10 @@ Probado en el emulador con `doom.mcd`: en la pantalla de fecha/hora pulsa **Abaj
 - **Reset**: toque normal = reinicio (conserva RAM); **mantener pulsado** = reset total (borra RAM y reloj).
 - `core/test/fuzz_bios.c` ejecuta miles de escenarios aleatorios con tu BIOS y detecta cuelgues.
   Antes de los arreglos fallaban casi todos los escenarios en caliente; ahora 0 en más de 1000.
+
+## Botones (por qué FIRE solo funcionaba a veces)
+
+`INT_LATCH` ya no refleja los botones mientras están pulsados (solo se latchea el flanco si el software
+habilitó la IRQ de ese botón). Con el espejo anterior, el callback de IRQ del BIOS veía el bit 0..4 puesto, salía
+por una rama temprana y no atendía el Timer0: el GUI solo reaccionaba a una pulsación en instantes sueltos
+y el icono de DOOM no arrancaba al pulsar FIRE. Ahora un solo FIRE lanza el juego (probado barriendo el instante de la pulsación).

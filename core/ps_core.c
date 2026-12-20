@@ -2,6 +2,9 @@
  * capítulo "Pocketstation". Todo lo marcado [GUESS] es una suposición porque
  * la documentación dice "unknown"; se ajusta contra el BIOS real. */
 #include "ps_core.h"
+#ifdef PS_TRACE
+#include <stdio.h>
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -153,8 +156,10 @@ static void refresh_active(PS* ps) {
 /* ------------------------------------------------------------------ */
 
 static uint32_t latch_eff(const PS* ps) {
-	/* Los bits de botones parecen un espejo sin latch de INT_INPUT. */
-	return (ps->latch & ~INT_BTN_MASK) | (ps->buttons & INT_BTN_MASK);
+	/* Los botones NO se reflejan en INT_LATCH mientras están pulsados: el callback de IRQ del
+	 * BIOS sale por una rama temprana si ve el bit 0..4 puesto y entonces nunca atiende el
+	 * Timer0 (el GUI se quedaba sin avanzar y solo aceptaba FIRE en instantes sueltos). */
+	return ps->latch;
 }
 
 static uint32_t int_input(const PS* ps) {
@@ -169,7 +174,18 @@ static void request_event(PS* ps) {
 /* Registros de E/S                                                    */
 /* ------------------------------------------------------------------ */
 
+#ifdef PS_TRACE
+extern int ps_trace_reads;
+static uint32_t io_read32_impl(PS* ps, uint32_t addr);
 static uint32_t io_read32(PS* ps, uint32_t addr) {
+	uint32_t v = io_read32_impl(ps, addr);
+	if (ps_trace_reads && ((addr == 0x0A000000) || (addr == 0x0A000004))) printf("  R %08x -> %08x (pc=%08x cyc=%d)\n", addr, v, ps->cpu.gprs[ARM_PC], ps->cpu.cycles);
+	return v;
+}
+static uint32_t io_read32_impl(PS* ps, uint32_t addr) {
+#else
+static uint32_t io_read32(PS* ps, uint32_t addr) {
+#endif
 	uint32_t off = addr & 0xFFFFFF;
 	switch (addr >> 24) {
 	case 0x06:
@@ -247,6 +263,7 @@ static uint32_t io_read32(PS* ps, uint32_t addr) {
 #ifdef PS_TRACE
 #include <stdio.h>
 int ps_trace_on;
+int ps_trace_reads;
 #endif
 static void io_write32(PS* ps, uint32_t addr, uint32_t v) {
 	uint32_t off = addr & 0xFFFFFF;
@@ -807,7 +824,15 @@ void ps_reset(PS* ps) {
 }
 
 void ps_set_buttons(PS* ps, uint8_t mask) {
-	ps->buttons = mask & INT_BTN_MASK;
+	uint32_t now = mask & INT_BTN_MASK;
+	uint32_t pressed = now & ~ps->buttons;
+	ps->buttons = now;
+	/* Solo se registra el flanco si el software habilitó la interrupción de ese botón
+	 * (p. ej. un juego que duerme con CLK_STOP hasta que se pulse algo). */
+	if (pressed & ps->mask) {
+		ps->latch |= pressed & ps->mask;
+		ps->cpu.nextEvent = ps->cpu.cycles;
+	}
 }
 
 void ps_run_frame(PS* ps) {

@@ -86,6 +86,25 @@ static int test_rtc_lenta(void) {
 	return ok;
 }
 
+/* Regresión: los botones no deben aparecer en INT_LATCH mientras se mantienen pulsados si su
+ * interrupción no está habilitada. El callback de IRQ del BIOS sale por una rama temprana si ve
+ * esos bits y entonces no atiende el Timer0: el GUI solo reaccionaba a FIRE en instantes sueltos. */
+static int test_botones_latch(void) {
+	PS* ps = ps_create();
+	ps_set_buttons(ps, PS_BTN_FIRE);
+	int a = (ps_debug_read32(ps, 0x0A000000) & 1) == 0;
+	int in = (ps_debug_read32(ps, 0x0A000004) & 1) == 1;
+	CHECK(a, "FIRE pulsado no aparece en INT_LATCH si su IRQ esta deshabilitada");
+	CHECK(in, "FIRE pulsado si aparece en INT_INPUT (nivel)");
+	ps_set_buttons(ps, 0);
+	ps_debug_write32(ps, 0x0A000008, 1); /* INT_MASK_SET = bit0 */
+	ps_set_buttons(ps, PS_BTN_FIRE);
+	int b = (ps_debug_read32(ps, 0x0A000000) & 1) == 1;
+	CHECK(b, "con la IRQ del boton habilitada, la pulsacion queda latcheada");
+	ps_destroy(ps);
+	return a && in && b;
+}
+
 int main(void) {
 	static uint32_t code[] = {
 		/* trampolin: como el BIOS real, salta a 04000000h antes de tocar F_CTRL */
@@ -148,6 +167,7 @@ int main(void) {
 	ps_destroy(ps);
 	test_irq();
 	test_rtc_lenta();
+	test_botones_latch();
 	printf(fails ? "\n%d FALLOS\n" : "\nTODO OK\n", fails);
 	return fails != 0;
 }
