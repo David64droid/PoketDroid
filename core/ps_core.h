@@ -60,6 +60,7 @@ uint8_t* ps_ram(PS* ps);
 uint32_t ps_debug_read32(PS* ps, uint32_t addr);
 uint32_t ps_debug_pc(const PS* ps);
 uint32_t ps_debug_reg(const PS* ps, int n);
+void ps_debug_step(PS* ps); /* ejecuta una instrucción */
 
 #ifdef __cplusplus
 }

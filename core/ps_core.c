@@ -572,8 +572,10 @@ static void advance_peripherals(PS* ps, int32_t elapsed) {
 	while (ps->rtcNs >= period) {
 		ps->rtcNs -= period;
 		if (!ps->rtcPaused) rtc_tick_second(ps);
-		ps->latch |= INT_RTC;
+		ps->latch |= INT_RTC; /* flanco de subida */
 	}
+	/* INT_INPUT.9: onda cuadrada; alta durante la primera mitad del periodo. */
+	ps->rtcLevel = ps->rtcNs < period / 2;
 }
 
 static void ih_process_events(struct ARMCore* cpu) {
@@ -744,6 +746,7 @@ void ps_reset(PS* ps) {
 	ps->rtcPaused = 0;
 	ps->rtcMode = 0;
 	ps->rtcNs = 0;
+	ps->rtcLevel = 1;
 	if (ps->rtcDay == 0) { /* primer arranque: 1 de enero de 1999, 00:00:00 (sábado) */
 		ps->rtcSec = ps->rtcMin = ps->rtcHour = 0;
 		ps->rtcDow = 6; ps->rtcDay = 1; ps->rtcMon = 1; ps->rtcYear = 99;
@@ -842,3 +845,7 @@ uint32_t ps_debug_read32(PS* ps, uint32_t addr) {
 }
 uint32_t ps_debug_pc(const PS* ps) { return ps->cpu.gprs[ARM_PC]; }
 uint32_t ps_debug_reg(const PS* ps, int n) { return ps->cpu.gprs[n & 15]; }
+
+void ps_debug_step(PS* ps) {
+	ARMRun(&ps->cpu);
+}

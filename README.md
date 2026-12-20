@@ -9,6 +9,7 @@ El BIOS **no** se incluye: usa tu `pocketstation.bin` (16 384 bytes).
 | Parte | Estado |
 |---|---|
 | CPU ARM/Thumb, bus de memoria, RAM/BIOS/Flash, banking de flash virtual | Probado en PC (`core/test/test_core.c`, con ASan/UBSan) |
+| Arranque del BIOS real (C110) | Probado en PC: muestra "Hello", responde a los botones y llega al GUI de fecha/hora |
 | Interrupciones IRQ/FIQ, timers, CLK_STOP, LCD 32x32, botones, RTC, DAC | Implementado; IRQ de Timer0 y reposo/despertar probados |
 | Escritura de flash (desbloqueo AA/55/A0) y tarjeta nueva a partir de un ejecutable "SC" | Implementado, **sin probar con el BIOS real** |
 | App Android (JNI, pantalla, cruceta, FIRE, audio) | **Sin compilar ni probar**: aquí no hay Android SDK |
