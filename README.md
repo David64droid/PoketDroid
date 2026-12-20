@@ -54,3 +54,14 @@ Otros juegos que programen sus propios timers pueden necesitar **Timers: fieles*
 
 Probado en el emulador con `doom.mcd`: en la pantalla de fecha/hora pulsa **Abajo**, luego **FIRE**,
 **Derecha** (o Izquierda) y **FIRE**. Antes de eso, el BIOS pide una vez pulsar FIRE varias veces tras "Hello".
+
+## Robustez (qué se corrigió y cómo se comprueba)
+
+- **Reloj (RTC):** los eventos de la CPU avanzan por *tiempo* (~30 µs), no por ciclos; con la CPU lenta la señal
+  de 4096 Hz se muestreaba mal. `RTC_ADJUST` suma una vez por flanco (el BIOS escribe dos veces por vuelta).
+- **`F_CTRL`** lee el bit 0 en 1; el BIOS lo espera y se colgaba al salir de la pantalla de fecha.
+- Cada frame tiene una guarda: aunque el código emulado se cuelgue, la app no se bloquea.
+- El BIOS se valida (`C…` en 1DFCh y `J…` en 3FFCh) para no ejecutar un archivo equivocado.
+- **Reset**: toque normal = reinicio (conserva RAM); **mantener pulsado** = reset total (borra RAM y reloj).
+- `core/test/fuzz_bios.c` ejecuta miles de escenarios aleatorios con tu BIOS y detecta cuelgues.
+  Antes de los arreglos fallaban casi todos los escenarios en caliente; ahora 0 en más de 1000.

@@ -31,7 +31,11 @@ class MainActivity : Activity() {
         }
         btn("BIOS") { pick(reqBios) }
         btn("Juego") { pick(reqCard) }
-        btn("Reset") { synchronized(Native.lock) { if (ready) Native.reset() } }
+        btn("Reset") { synchronized(Native.lock) { if (ready) Native.reset() } }.setOnLongClickListener {
+            synchronized(Native.lock) { if (ready) { Native.coldReset(); file("ram.bin").delete() } }
+            Toast.makeText(this, "Reset total (RAM y reloj borrados)", Toast.LENGTH_SHORT).show()
+            true
+        }
         val prefs = getSharedPreferences("cfg", MODE_PRIVATE)
         var fast = prefs.getBoolean("fast", true)
         lateinit var fastBtn: Button
@@ -78,7 +82,7 @@ class MainActivity : Activity() {
 
     private fun loadBios(b: ByteArray): Boolean = synchronized(Native.lock) {
         if (Native.loadBios(b) != 0) {
-            Toast.makeText(this, "BIOS no válido: debe pesar 16384 bytes (pesa ${b.size})", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "BIOS no válido: debe ser el pocketstation.bin de 16384 bytes (este pesa ${b.size} y/o no es un BIOS)", Toast.LENGTH_LONG).show()
             false
         } else { ready = true; true }
     }

@@ -42,6 +42,8 @@ int ps_load_bios(PS* ps, const uint8_t* data, size_t len);
 int ps_load_card(PS* ps, const uint8_t* data, size_t len);
 
 void ps_reset(PS* ps);
+/* Reset total: borra la RAM respaldada por batería y el RTC. */
+void ps_cold_reset(PS* ps);
 void ps_set_buttons(PS* ps, uint8_t mask);
 /* Compatibilidad con DOOM: Timer0 ~240x más rápido mientras corre código de la tarjeta. */
 void ps_set_fast_timers(PS* ps, int on);
@@ -62,6 +64,8 @@ uint8_t* ps_ram(PS* ps);
 uint32_t ps_debug_read32(PS* ps, uint32_t addr);
 uint32_t ps_debug_pc(const PS* ps);
 uint32_t ps_debug_reg(const PS* ps, int n);
+extern void (*ps_debug_hook)(PS*); /* se llama en cada evento (~128 ciclos) */
+uint32_t ps_debug_halted(const PS* ps);
 void ps_debug_step(PS* ps); /* ejecuta una instrucción */
 void ps_debug_jump(PS* ps, uint32_t addr);
 void ps_debug_write32(PS* ps, uint32_t addr, uint32_t v);

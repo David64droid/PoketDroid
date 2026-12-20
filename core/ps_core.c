@@ -68,6 +68,7 @@ struct PS {
 	uint32_t rtcMode;
 	int rtcSec, rtcMin, rtcHour, rtcDow, rtcDay, rtcMon, rtcYear;
 	uint64_t rtcIrqNs;
+	int rtcAdjReady; /* RTC_ADJUST solo cuenta una vez por flanco de la señal del RTC */
 
 	/* LCD / audio */
 	uint32_t lcdMode, lcdCal;
@@ -308,7 +309,11 @@ static void io_write32(PS* ps, uint32_t addr, uint32_t v) {
 		} else if ((off & 0xC) == 0) {
 			ps->rtcMode = v & 0xF;
 			ps->rtcPaused = v & 1;
-		} else if ((off & 0xC) == 4 && ps->rtcPaused) {
+		} else if ((off & 0xC) == 4 && ps->rtcPaused && ps->rtcAdjReady) {
+			/* El BIOS escribe RTC_ADJUST dos veces seguidas por vuelta; en el hardware solo
+			 * suma 1 (hay que esperar a la señal del RTC). Con +1 por escritura nunca
+			 * alcanzaría un valor de diferente paridad y se colgaría. */
+			ps->rtcAdjReady = 0;
 			switch ((ps->rtcMode >> 1) & 7) {
 			case 0: ps->rtcSec = (ps->rtcSec + 1) % 60; break;
 			case 1: ps->rtcMin = (ps->rtcMin + 1) % 60; break;
@@ -590,13 +595,24 @@ static void advance_peripherals(PS* ps, int32_t elapsed) {
 		ps->rtcNs -= period;
 		if (!ps->rtcPaused) rtc_tick_second(ps);
 		ps->latch |= INT_RTC; /* flanco de subida */
+		ps->rtcAdjReady = 1;
 	}
 	/* INT_INPUT.9: onda cuadrada; alta durante la primera mitad del periodo. */
 	ps->rtcLevel = ps->rtcNs < period / 2;
 }
 
+void (*ps_debug_hook)(PS*);
+/* Paso de eventos por TIEMPO (~30 us), no por ciclos fijos: con la CPU lenta (63 kHz..)
+ * 128 ciclos duran milisegundos y la señal del RTC (4096 Hz) se muestrearía con aliasing,
+ * pareciendo quedarse siempre en 0 (el BIOS se quedaba esperando en SetBcdDateTime). */
+static int32_t event_quantum(const PS* ps) {
+	int32_t q = (int32_t) (clock_hz(ps->clkMode) / 32768);
+	return q < 1 ? 1 : (q > QUANTUM ? QUANTUM : q);
+}
+
 static void ih_process_events(struct ARMCore* cpu) {
 	PS* ps = (PS*) cpu->master;
+	if (ps_debug_hook) ps_debug_hook(ps);
 	for (;;) {
 		if (!cpu->halted) ps->inGame = (cpu->gprs[ARM_PC] >> 24) == 2;
 		int32_t elapsed = cpu->cycles - ps->lastCycles;
@@ -618,10 +634,10 @@ static void ih_process_events(struct ARMCore* cpu) {
 				cpu->nextEvent = cpu->cycles; /* terminar el frame durmiendo */
 				return;
 			}
-			cpu->cycles += QUANTUM;
+			cpu->cycles += event_quantum(ps);
 			continue;
 		}
-		cpu->nextEvent = cpu->cycles + QUANTUM;
+		cpu->nextEvent = cpu->cycles + event_quantum(ps);
 		return;
 	}
 }
@@ -675,6 +691,8 @@ void ps_destroy(PS* ps) {
 
 int ps_load_bios(PS* ps, const uint8_t* data, size_t len) {
 	if (len != PS_BIOS_SIZE) return -1;
+	/* Los BIOS reales llevan "Cxxx" en 1DFCh (kernel) y "Jxxx" en 3FFCh (GUI). */
+	if (data[0x1DFC] != 'C' || data[0x3FFC] != 'J') return -2;
 	memcpy(ps->bios, data, len);
 	ps->biosLoaded = 1;
 	ps_reset(ps);
@@ -765,6 +783,7 @@ void ps_reset(PS* ps) {
 	ps->rtcMode = 0;
 	ps->rtcNs = 0;
 	ps->rtcLevel = 1;
+	ps->rtcAdjReady = 1;
 	if (ps->rtcDay == 0) { /* primer arranque: 1 de enero de 1999, 00:00:00 (sábado) */
 		ps->rtcSec = ps->rtcMin = ps->rtcHour = 0;
 		ps->rtcDow = 6; ps->rtcDay = 1; ps->rtcMon = 1; ps->rtcYear = 99;
@@ -798,9 +817,13 @@ void ps_run_frame(PS* ps) {
 	ps->frameStart = cpu->cycles;
 	ps->frameTarget = cpu->cycles + frameCycles;
 	if (ps->biosLoaded) {
-		while (cpu->cycles < ps->frameTarget) {
+		/* Guarda de seguridad: aunque el código emulado se cuelgue, un frame siempre termina
+		 * y la UI nunca queda bloqueada esperando el candado. */
+		int guard = 0;
+		while (cpu->cycles < ps->frameTarget && ++guard < 2000000) {
 			ARMRunLoop(cpu);
 		}
+		if (cpu->cycles < ps->frameTarget) cpu->cycles = ps->frameTarget;
 	} else {
 		cpu->cycles = ps->frameTarget;
 	}
@@ -886,3 +909,12 @@ void ps_debug_write32(PS* ps, uint32_t addr, uint32_t v) {
 }
 
 void ps_set_fast_timers(PS* ps, int on) { ps->fastTimers = on != 0; }
+
+uint32_t ps_debug_halted(const PS* ps) { return ps->cpu.halted; }
+
+/* Reset total: como quitar la pila. Borra la RAM respaldada y el RTC (el BIOS vuelve a "Hello"). */
+void ps_cold_reset(PS* ps) {
+	memset(ps->ram, 0, sizeof(ps->ram));
+	ps->rtcDay = 0;
+	ps_reset(ps);
+}

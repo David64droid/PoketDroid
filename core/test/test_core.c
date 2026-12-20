@@ -31,6 +31,7 @@ static int test_irq(void) {
 		0xE25EF004,                                    /* subs pc,lr,#4 */
 	};
 	memcpy(bios + 0x100, handler, sizeof(handler));
+	bios[0x1DFC] = 'C'; bios[0x3FFC] = 'J';
 	PS* ps = ps_create();
 	ps_load_bios(ps, bios, sizeof(bios));
 	for (int i = 0; i < 3; ++i) ps_run_frame(ps);
@@ -38,6 +39,49 @@ static int test_irq(void) {
 	printf("IRQs atendidas en 3 frames: %u\n", n);
 	int ok = n > 100;
 	CHECK(ok, "IRQ de Timer0 se entrega, el handler vuelve y la CPU despierta de CLK_STOP");
+	ps_destroy(ps);
+	return ok;
+}
+
+/* Regresión: con la CPU a la velocidad mínima y el RTC en pausa (4096 Hz), INT_INPUT.9 debe
+ * oscilar. Con pasos de eventos fijos en ciclos se muestreaba con aliasing y parecía fija en 0,
+ * y el BIOS real se quedaba esperando para siempre al ajustar la hora. */
+static int test_rtc_lenta(void) {
+	static uint8_t bios[PS_BIOS_SIZE];
+	uint32_t* w = (uint32_t*) bios;
+	w[0] = 0xE3A00404; w[1] = 0xE2800010; w[2] = 0xE1A0F000; w[3] = 0xE1A00000; /* salto a 04000010h */
+	uint32_t p[32]; int n = 0;
+	p[n++] = 0xE3A0040B;             /* mov r0,#0x0B000000       */
+	p[n++] = 0xE3A01001;             /* mov r1,#1                */
+	p[n++] = 0xE5801000;             /* str r1,[r0]  CLK_MODE=1 (63 kHz) */
+	p[n++] = 0xE2800880;             /* add r0,r0,#0x800000      */
+	p[n++] = 0xE5801000;             /* str r1,[r0]  RTC_MODE=1 (pausa, 4096 Hz) */
+	p[n++] = 0xE3A0040A;             /* mov r0,#0x0A000000       */
+	p[n++] = 0xE3A02000;             /* mov r2,#0   (contador)   */
+	p[n++] = 0xE3A03000;             /* mov r3,#0   (anterior)   */
+	p[n++] = 0xE3A0640D;             /* mov r6,#0x0D000000       */
+	p[n++] = 0xE2866C01;             /* add r6,r6,#0x100         */
+	int loop = n;
+	p[n++] = 0xE5904004;             /* loop: ldr r4,[r0,#4]     */
+	p[n++] = 0xE2044C02;             /* and r4,r4,#0x200         */
+	p[n++] = 0xE1540003;             /* cmp r4,r3                */
+	int beq = n; p[n++] = 0;         /* beq loop                 */
+	p[n++] = 0xE1A03004;             /* mov r3,r4                */
+	p[n++] = 0xE2822001;             /* add r2,r2,#1             */
+	p[n++] = 0xE5862000;             /* str r2,[r6]  VRAM[0]=cuenta */
+	int bl = n; p[n++] = 0;          /* b loop                   */
+	uint32_t base = 0x10;
+	p[beq] = 0x0A000000 | (((int32_t) ((loop * 4 + base) - (beq * 4 + base + 8)) >> 2) & 0xFFFFFF);
+	p[bl] = 0xEA000000 | (((int32_t) ((loop * 4 + base) - (bl * 4 + base + 8)) >> 2) & 0xFFFFFF);
+	memcpy(bios + 0x10, p, n * 4);
+	bios[0x1DFC] = 'C'; bios[0x3FFC] = 'J';
+	PS* ps = ps_create();
+	ps_load_bios(ps, bios, sizeof(bios));
+	for (int i = 0; i < 3; ++i) ps_run_frame(ps);
+	uint32_t cuenta = ps_debug_read32(ps, 0x0D000100);
+	printf("transiciones de INT_INPUT.9 con CPU a 63 kHz en 3 frames: %u\n", cuenta);
+	int ok = cuenta > 1000; /* antes del arreglo: ~290 */
+	CHECK(ok, "RTC en pausa oscila a 4096 Hz incluso con la CPU lenta (sin aliasing)");
 	ps_destroy(ps);
 	return ok;
 }
@@ -75,6 +119,7 @@ int main(void) {
 	};
 	static uint8_t bios[PS_BIOS_SIZE];
 	memcpy(bios, code, sizeof(code));
+	bios[0x1DFC] = 'C'; bios[0x3FFC] = 'J'; /* firmas de BIOS válido */
 	PS* ps = ps_create();
 	CHECK(ps_load_bios(ps, bios, sizeof(bios)) == 0, "cargar BIOS de prueba");
 	ps_run_frame(ps);
@@ -102,6 +147,7 @@ int main(void) {
 
 	ps_destroy(ps);
 	test_irq();
+	test_rtc_lenta();
 	printf(fails ? "\n%d FALLOS\n" : "\nTODO OK\n", fails);
 	return fails != 0;
 }
